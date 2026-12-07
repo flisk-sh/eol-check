@@ -1,4 +1,5 @@
-import { describe, expect, it } from "bun:test";
+import { parseFile as parseForReview } from "../src/product/parse";
+import { describe, expect, it, test } from "bun:test";
 import type { Fetcher } from "../src/core/fetch";
 import { route } from "../src/core/http";
 import { createApp } from "../src/product/app";
@@ -185,4 +186,19 @@ describe("eol_dates", () => {
 		expect(missing.body.error).toStartWith("Unknown");
 		expect((await api("/api/eol?product=../x")).status).toBe(400);
 	});
+});
+
+const versions = (name: string, content: string) => parseForReview(name, content)?.map((d) => `${d.product}:${d.version ?? "?"}`);
+
+test("multi-line and next-line YAML lists are read, inline maps are read or unknown", () => {
+	expect(versions("ci.yml", "matrix:\n  node-version: [\n    18, # old\n    20\n  ]\n")).toEqual(["nodejs:18", "nodejs:20"]);
+	expect(versions("ci.yml", "matrix:\n  node-version:\n    [18, 20]\n")).toEqual(["nodejs:18", "nodejs:20"]);
+	expect(versions("ci.yml", "matrix: {node-version: [18]}\n")).toEqual(["undefined:?"]);
+	expect(versions("ci.yml", "matrix:\n  include:\n    - {node: 16}\n    - {python: '3.12'}\nx:\n  node-version: ${{ matrix.node }}\n")).toEqual(["nodejs:16", "python:3.12"]);
+});
+
+test("Dockerfile continuations and heredocs, BOM, >N and free-threaded Python", () => {
+	expect(versions("Dockerfile", "FROM \\\n  node:16\nRUN <<EOF\nFROM node:12\nEOF\n")).toEqual(["nodejs:16"]);
+	expect(versions("package.json", '\uFEFF{"engines":{"node":">18"}}')).toEqual(["nodejs:19"]);
+	expect(versions(".python-version", "3.13t\n")).toEqual(["python:3.13"]);
 });

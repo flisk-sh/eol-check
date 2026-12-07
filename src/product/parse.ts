@@ -86,6 +86,9 @@ export function plainVersion(text: string): string | undefined {
 	)?.[1];
 }
 
+/** `3.13t` is the free-threaded build of Python 3.13, with the same end date. */
+const bare = (product: string, value: string) => (product === "python" ? value.replace(/(\d\.\d+)t$/, "$1") : value);
+
 const declared = (
 	base: { file: string; line?: number; raw: string },
 	product: string,
@@ -146,7 +149,26 @@ function dockerfile(file: string, content: string): Declared[] {
 	const stages = new Set<string>();
 	const out: Declared[] = [];
 	let seenFrom = false;
-	content.split("\n").forEach((text, i) => {
+	let heredoc: string | undefined;
+	let held = "";
+	let start = 0;
+	content.split("\n").forEach((physical, index) => {
+		const line = physical.replace(/\r$/, "");
+		if (heredoc !== undefined) {
+			if (line.trim() === heredoc) heredoc = undefined;
+			return;
+		}
+		// A comment inside a continued instruction is dropped by Docker.
+		if (held && line.trimStart().startsWith("#")) return;
+		if (!held) start = index;
+		if (!line.trimStart().startsWith("#") && /\\\s*$/.test(line)) {
+			held += `${line.slice(0, line.lastIndexOf("\\"))} `;
+			return;
+		}
+		const text = held + line;
+		const i = start;
+		held = "";
+		heredoc = /^\s*(?:RUN|COPY|ADD)\s.*?<<-?\s*["']?([A-Za-z_]\w*)/i.exec(text)?.[1];
 		const arg = /^\s*ARG\s+([A-Za-z_]\w*)=["']?([^\s"']*)/i.exec(text);
 		// Only ARGs before the first FROM are visible to FROM lines.
 		if (arg && !seenFrom) args.set(arg[1], arg[2]);
@@ -171,7 +193,8 @@ export function rangeFloor(range: string): string | undefined {
 		const text = alternative.trim().replace(/(>=|<=|>|<|=|\^|~)\s+/g, "$1");
 		const lower = /^(?:>=|>|\^|~|=)?v?(\d+(?:\.\d+){0,2})(?:\.[xX*])*(?:-[\w.]+)?(?=\s|$)/.exec(text);
 		if (!lower) return undefined;
-		floors.push(lower[1]);
+		// `>18` allows 19.0.0 first, not 18.
+		floors.push(/^>v?\d+(?![.\d])/.test(text) ? String(Number(lower[1]) + 1) : lower[1]);
 	}
 	return floors.sort((a, b) => a.localeCompare(b, "en", { numeric: true }))[0];
 }
@@ -179,7 +202,7 @@ export function rangeFloor(range: string): string | undefined {
 function packageJson(file: string, content: string): Declared[] {
 	let parsed: { engines?: { node?: unknown } };
 	try {
-		parsed = JSON.parse(content);
+		parsed = JSON.parse(content.replace(/^\uFEFF/, ""));
 	} catch {
 		return [{ file, raw: "(whole file)", why: "not valid JSON" }];
 	}
@@ -201,7 +224,7 @@ function versionFile(file: string, content: string, product: "nodejs" | "python"
 		const value = text.replace(/#.*/, "").trim();
 		if (!value) return;
 		const lts = product === "nodejs" ? /^lts\/(\w+)$/i.exec(value)?.[1].toLowerCase() : undefined;
-		const version = lts && Object.hasOwn(NODE_LTS, lts) ? NODE_LTS[lts] : plainVersion(value);
+		const version = lts && Object.hasOwn(NODE_LTS, lts) ? NODE_LTS[lts] : plainVersion(bare(product, value));
 		out.push(declared({ file, line: i + 1, raw: value }, product, version));
 	});
 	return out.length ? out : [{ file, raw: "(empty)", product, why: "the file is empty" }];
@@ -234,15 +257,44 @@ interface Entry {
 	inMatrix: boolean;
 }
 
+const depth = (text: string) => (text.match(/[[{]/g)?.length ?? 0) - (text.match(/[\]}]/g)?.length ?? 0);
+
+/** `[...]` and `{...}` values written over several lines, joined onto their key's line; line numbers stay. */
+function joinFlows(content: string): string[] {
+	const lines = content.split("\n").map((l) => l.replace(/\r$/, ""));
+	let key: number | undefined;
+	for (let i = 0; i < lines.length; i++) {
+		const text = lines[i];
+		if (!text.trim() || text.trimStart().startsWith("#")) continue;
+		let at = i;
+		if (key !== undefined && /^\s*[[{]/.test(text)) {
+			lines[key] = `${lines[key].trimEnd()} ${text.trim()}`;
+			lines[i] = "";
+			at = key;
+		}
+		key = /^\s*(?:-\s+)?[\w.-]+:\s*(?:#.*)?$/.test(lines[at]) ? at : undefined;
+		if (!/^\s*(?:-\s+)?(?:[\w.-]+:\s+)?[[{]/.test(lines[at])) continue;
+		let open = depth(uncomment(lines[at]));
+		lines[at] = open > 0 ? lines[at].replace(/\s+#[^"'\]}]*$/, "") : lines[at];
+		for (let j = i + 1; open > 0 && j < lines.length && j <= i + 100; j++) {
+			const part = uncomment(lines[j].trim());
+			lines[at] += ` ${part}`;
+			lines[j] = "";
+			open += depth(part);
+		}
+	}
+	return lines;
+}
+
 /** `key: value`, `key: [a, b]` and block lists, with whether each sits under `matrix:`. Block scalars are skipped. */
 function yamlEntries(content: string): Entry[] {
 	const entries: Entry[] = [];
-	const lines = content.split("\n");
+	const lines = joinFlows(content);
 	const parents: { key: string; indent: number }[] = [];
 	let scalar: number | undefined;
 	let list: { entry: Entry; indent: number } | undefined;
 	for (let i = 0; i < lines.length; i++) {
-		const text = lines[i].replace(/\r$/, "");
+		const text = lines[i];
 		const indent = text.length - text.trimStart().length;
 		if (!text.trim() || text.trimStart().startsWith("#")) continue;
 		if (scalar !== undefined) {
@@ -291,9 +343,26 @@ function workflow(file: string, content: string): Declared[] {
 	};
 	const language = (product: string, value: string, line: number) => {
 		const lts = product === "nodejs" ? /^lts\/(\w+)$/i.exec(value)?.[1].toLowerCase() : undefined;
-		const version = lts && Object.hasOwn(NODE_LTS, lts) ? NODE_LTS[lts] : plainVersion(value);
+		const version = lts && Object.hasOwn(NODE_LTS, lts) ? NODE_LTS[lts] : plainVersion(bare(product, value));
 		add(declared({ file, line, raw: value }, product, version));
 	};
+	// Inline maps, such as `include: - {python: '3.12'}`: read the version and image pairs inside them.
+	const inMaps = new Set<string>();
+	joinFlows(content).forEach((text, i) => {
+		const map = /^\s*(?:-\s+)?(?:[\w.-]+:\s+)?(?:\[\s*)?(\{.*)$/.exec(text)?.[1];
+		if (!map) return;
+		const pairs = /[{,]\s*["']?((node|python|go)(?:[-_]?versions?)?|image|container)["']?\s*:\s*("[^"]*"|'[^']*'|\$\{\{[^}]*\}\}|[^,}]*)/gi;
+		for (const [, key, name, written] of uncomment(map).matchAll(pairs)) {
+			const value = unquote(written);
+			inMaps.add(key);
+			if (name && !/^[[{]/.test(value)) {
+				if (!value.startsWith("${{ matrix.")) language(LANGUAGES[name.toLowerCase()], value, i + 1);
+			} else if (!name && value && !/^[[{]/.test(value)) {
+				for (const d of imageDeclarations(file, i + 1, value)) add(d);
+			} else add({ file, line: i + 1, raw: map, why: "written as a nested inline YAML value this check does not read" });
+		}
+	});
+	const expanded = new Set<string>();
 	for (const { key, values, inMatrix } of entries) {
 		const named = /^(node|python|go)(?:[-_]?versions?)?$/i.exec(key);
 		if (named) {
@@ -306,8 +375,11 @@ function workflow(file: string, content: string): Declared[] {
 					language(product, value, line);
 					continue;
 				}
+				// Each matrix is expanded once, however many steps refer to it.
+				if (expanded.has(`${product}|${reference}`)) continue;
+				expanded.add(`${product}|${reference}`);
 				const found = entries.filter((e) => e.inMatrix && e.key === reference).flatMap((e) => e.values);
-				if (!found.length) add({ file, line, raw: value, product, why: "comes from a matrix this check cannot read" });
+				if (!found.length && !inMaps.has(reference)) add({ file, line, raw: value, product, why: "comes from a matrix this check cannot read" });
 				for (const v of found) language(product, v.value, v.line);
 			}
 		} else if (key === "image" || key === "container") {

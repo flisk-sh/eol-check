@@ -16,7 +16,7 @@ export function reportText(report: Report): string {
 	const out = [
 		report.score === null
 			? "Score: unknown. Nothing could be judged, which does not mean the project is fine."
-			: `Score: ${report.score}/100, counting only the versions found in the files read.`,
+			: `Score: ${report.score}/100, counting only the versions found in the files read. It is the share confirmed as supported (ending soon counts half); an unknown version earns no points but is not shown to be end of life.`,
 		`Found: ${counts.eol} past end of life, ${counts.ending} ending within ${NEAR_DAYS} days, ${counts.unknown} unknown (not confirmed as supported), ${counts.supported} supported.`,
 		`Checked on ${report.checkedOn}. ${SOURCE(report.dataDate)}`,
 		"",

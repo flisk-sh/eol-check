@@ -9,6 +9,7 @@ export const WORKFLOWS = [
 	"test.yml",
 	"tests.yml",
 	"test.yaml",
+	"tests.yaml",
 	"build.yml",
 	"main.yml",
 	"check.yml",

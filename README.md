@@ -47,7 +47,8 @@ are tried: the files above at the top level, and in `.github/workflows` the name
 - Unknown: a floating tag (`latest`, `lts`, `python:3`), an unrecognised image, a version the data does not list, a
   file or data that could not be fetched. Unknown is never counted as fine.
 
-The score is the average over all findings: supported 100, ending soon 50, end of life 0, unknown 0, rounded down.
+The score is the average over all findings: supported 100, ending soon 50, end of life 0, unknown 0, rounded down. So it is the share
+confirmed as supported: a low score can come from unknowns alone, so read the counts.
 When nothing could be judged, the score is unknown rather than a number. Every finding that is not supported has a fix.
 
 ## Limits
@@ -66,8 +67,9 @@ When nothing could be judged, the score is unknown rather than a number. Every f
 - What is actually installed or deployed, or what a floating tag resolves to today.
 - Whether a version has known vulnerabilities, or whether your distribution backports fixes to it.
 - Anything about dependencies (npm, pip, Go modules), or runner labels such as `ubuntu-22.04`.
+- In workflows, languages other than Node, Python and Go (`ruby-version`, `java-version` and so on).
 - Dockerfiles or manifests in subfolders of a repository, and workflow files with other names.
-- Unusual YAML (anchors, flow maps, matrices built by expressions): the parser is line based.
+- Unusual YAML (anchors, nested inline maps, matrices built by expressions): the parser is line based.
 - Whether endoflife.date is right. Volunteers maintain it; confirm important dates with the maker.
 
 ## Data
