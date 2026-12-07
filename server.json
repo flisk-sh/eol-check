@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "si.flisk/eol-check",
+  "title": "Still Supported",
+  "description": "Which of a project's runtimes and base images are past or near end of life. Free, no account.",
+  "version": "1.0.0",
+  "websiteUrl": "https://eol-check.flisk.si/",
+  "repository": {
+    "url": "https://github.com/flisk-sh/eol-check",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://eol-check.flisk.si/mcp"
+    }
+  ]
+}

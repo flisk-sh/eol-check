@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Still Supported: are your project's versions past end of life?</title>
+<meta name="description" content="Check which runtimes and base images of a public GitHub repository are past or near end of life, with dates from endoflife.date.">
+<link rel="canonical" href="https://eol-check.flisk.si/">
+<meta property="og:title" content="Still Supported">
+<meta property="og:description" content="Which of your project's runtimes and base images are past or near end of life?">
+<meta property="og:url" content="https://eol-check.flisk.si/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/shell.css">
+<link rel="stylesheet" href="/product.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Still Supported</h1>
+<p>Which of your project's runtimes and base images are past or near end of life?</p>
+<form id="form" action="/" method="get">
+<label for="repo">Public GitHub repository</label>
+<div class="row">
+<input id="repo" name="repo" type="text" inputmode="url" placeholder="https://github.com/owner/name" required maxlength="300">
+<button type="submit">Check</button>
+</div>
+</form>
+<noscript><p>This form needs JavaScript. The JSON API works without it: <code>/api/check?repo=owner/name</code></p></noscript>
+<p id="status" role="status"></p>
+<div id="result" hidden>
+<h2 id="score" tabindex="-1"></h2>
+<p id="summary"></p>
+<ul id="findings"></ul>
+<ul id="notes" class="note"></ul>
+<p id="data" class="note"></p>
+</div>
+<h2>Use it from your assistant</h2>
+<p>Add this remote MCP server, no account or key:</p>
+<pre tabindex="0"><code>https://eol-check.flisk.si/mcp</code></pre>
+<p>Then ask: "Is anything in github.com/owner/name past end of life?"</p>
+<h2>What it cannot tell</h2>
+<p>It reads versions declared in a few files, not what is installed or deployed, and does not look for vulnerabilities. Unknown means not confirmed as supported. Dates come from <a href="https://endoflife.date/">endoflife.date</a>, which volunteers maintain.</p>
+</main>
+<footer><a href="https://github.com/flisk-sh/eol-check">Source (MIT)</a></footer>
+</body>
+</html>

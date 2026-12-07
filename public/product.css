@@ -1,0 +1,4 @@
+.eol, .error { color: var(--bad); }
+.ending, .unknown { color: var(--warn); }
+.supported { color: var(--ok); }
+li code { overflow-wrap: anywhere; }
