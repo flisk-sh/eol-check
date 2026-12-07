@@ -2,7 +2,7 @@
 import type { Fetcher } from "../core/fetch";
 import { clean } from "../core/text";
 import { findRelease, type Loaded, NEAR_DAYS, releaseStatus, type Status, target } from "./eol";
-import { type Declared, parseFile } from "./parse";
+import { type Declared, limitHit, parseFile } from "./parse";
 import { PATHS, type Repo, readRepo } from "./repo";
 
 export const MAX_FILES = 20;
@@ -11,6 +11,8 @@ export const MAX_TOTAL_CHARS = 100_000;
 /** Each product costs up to three subrequests of the 50 a free Worker request has; the repo paths use the rest. */
 export const MAX_PRODUCTS = 8;
 export const MAX_FINDINGS = 60;
+/** CPU limits for what is parsed and judged, so one request stays near the free plan's 10 ms. */
+export const MAX_DECLARATIONS = 100;
 
 const POINTS: Record<Status, number> = { supported: 100, ending: 50, eol: 0, unknown: 0 };
 const ORDER: Record<Status, number> = { eol: 0, ending: 1, unknown: 2, supported: 3 };
@@ -62,6 +64,7 @@ function judge(d: Declared, product: Loaded | undefined, now: Date): Finding {
 		detail: `Unknown: ${why}.`,
 		fix,
 	});
+	if (d.limit) return unknown(d.limit, "Pass a smaller or shorter file in files, or check the rest by hand.");
 	if (!d.product)
 		return unknown(
 			d.why ?? "not recognised",
@@ -127,17 +130,31 @@ export async function checkFiles(
 	const declared: Declared[] = [];
 	const filesRead: string[] = [];
 	const notes: string[] = [];
+	let chars = 0;
 	for (const file of files) {
-		const found = parseFile(file.name, file.content);
+		chars += file.content.length;
+		// Pasted files are refused above this size; files from a repository can add up to more.
+		const found =
+			chars > MAX_TOTAL_CHARS
+				? [limitHit(clean(file.name, 100), `not read: the files add up to more than ${MAX_TOTAL_CHARS} characters`)]
+				: parseFile(file.name, file.content);
 		const name = clean(file.name, 100);
 		if (!found) {
 			notes.push(`Not a file type this check reads, so nothing is known about it: ${name}`);
 			continue;
 		}
-		filesRead.push(name);
+		if (chars <= MAX_TOTAL_CHARS) filesRead.push(name);
 		if (!found.length) notes.push(`No version declaration found in ${name}.`);
-		declared.push(...found);
+		for (const d of found) declared.push(d);
 	}
+	// Limit entries go first, so the cap below never drops them.
+	declared.sort((a, b) => Number(Boolean(b.limit)) - Number(Boolean(a.limit)));
+	if (declared.length > MAX_DECLARATIONS) {
+		const total = declared.length;
+		declared.length = MAX_DECLARATIONS;
+		declared.unshift(limitHit("(all files)", `only ${MAX_DECLARATIONS} of ${total} declarations were checked`));
+	}
+	for (const d of declared) if (d.limit) notes.unshift(`Limit hit in ${clean(d.file, 100)}: ${d.limit}.`);
 	const slugs = [...new Set(declared.flatMap((d) => (d.product && d.version ? [d.product] : [])))];
 	const products = new Map<string, Loaded>(
 		await Promise.all(slugs.slice(0, MAX_PRODUCTS).map(async (s) => [s, await deps.load(s)] as const)),

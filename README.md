@@ -17,7 +17,7 @@ The intended host is `eol-check.flisk.si`. It is not deployed yet.
 
 ## Connect
 
-Remote MCP server, Streamable HTTP, no authentication: `https://eol-check.flisk.si/mcp`
+Once deployed (it is not yet): remote MCP server, Streamable HTTP, no authentication, at `https://eol-check.flisk.si/mcp`
 
 - Claude Code: `claude mcp add --transport http eol-check https://eol-check.flisk.si/mcp`
 - claude.ai: Settings, Connectors, Add custom connector, paste the address.
@@ -54,6 +54,8 @@ When nothing could be judged, the score is unknown rather than a number. Every f
 ## Limits
 
 - Files: 20 per call, 50,000 characters each, 100,000 together. From a repository, 50,000 bytes per file, 5 s each.
+- CPU: the first 3,000 lines of a file are read, lines over 1,000 characters (4,000 for joined lines) are not read, at most 100 declarations are checked, and
+  repository files are read up to 100,000 characters together. A report says when a limit was hit.
 - 8 different products per check; further ones are reported as unknown. 60 findings are listed.
 - Per client and hour: 30 uncached repository checks, 60 file checks, 120 date lookups (ten times that for
   Anthropic's shared outbound addresses). Counted in the memory of one Worker isolate, so it slows abuse down and is

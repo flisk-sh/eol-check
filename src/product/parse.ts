@@ -13,7 +13,23 @@ export interface Declared {
 	why?: string;
 	/** What the number means when it is not simply "the version used". */
 	meaning?: string;
+	/** Set when a size limit stopped the reading; the text says which. */
+	limit?: string;
 }
+
+/** The free Worker plan has 10 ms of CPU, and some patterns cost the square of a line's length. */
+export const MAX_LINE_CHARS = 1000;
+/** For lines joined into one: Dockerfile continuations and multi-line YAML lists. */
+export const MAX_JOINED_CHARS = 4000;
+export const MAX_LINES = 3000;
+
+export const limitHit = (file: string, limit: string, line?: number): Declared => ({
+	file,
+	line,
+	raw: "(limit)",
+	why: limit,
+	limit,
+});
 
 const FLOATING = "names no fixed version, so what runs can change and cannot be judged";
 
@@ -161,13 +177,17 @@ function dockerfile(file: string, content: string): Declared[] {
 		// A comment inside a continued instruction is dropped by Docker.
 		if (held && line.trimStart().startsWith("#")) return;
 		if (!held) start = index;
-		if (!line.trimStart().startsWith("#") && /\\\s*$/.test(line)) {
+		if (held.length <= MAX_JOINED_CHARS && !line.trimStart().startsWith("#") && /\\\s*$/.test(line)) {
 			held += `${line.slice(0, line.lastIndexOf("\\"))} `;
 			return;
 		}
 		const text = held + line;
 		const i = start;
 		held = "";
+		if (text.length > MAX_JOINED_CHARS) {
+			out.push(limitHit(file, `an instruction longer than ${MAX_JOINED_CHARS} characters was not read`, i + 1));
+			return;
+		}
 		heredoc = /^\s*(?:RUN|COPY|ADD)\s.*?<<-?\s*["']?([A-Za-z_]\w*)/i.exec(text)?.[1];
 		const arg = /^\s*ARG\s+([A-Za-z_]\w*)=["']?([^\s"']*)/i.exec(text);
 		// Only ARGs before the first FROM are visible to FROM lines.
@@ -176,9 +196,13 @@ function dockerfile(file: string, content: string): Declared[] {
 		if (!from) return;
 		seenFrom = true;
 		const ref = from[1].replace(
-			/\$(?:\{(\w+)(?::?-([^}]*))?\}|(\w+))/g,
+			/\$(?:\{(\w+)(?::?-([^}$]*))?\}|(\w+))/g,
 			(all, braced, fallback, bare) => args.get(braced ?? bare) ?? fallback ?? all,
 		);
+		if (ref.length > MAX_LINE_CHARS) {
+			out.push(limitHit(file, `an image name longer than ${MAX_LINE_CHARS} characters was not read`, i + 1));
+			return;
+		}
 		const known = stages.has(ref.toLowerCase()) || ref.toLowerCase() === "scratch";
 		if (from[2]) stages.add(from[2].toLowerCase());
 		if (!known) out.push(...imageDeclarations(file, i + 1, ref));
@@ -208,6 +232,8 @@ function packageJson(file: string, content: string): Declared[] {
 	}
 	const node = parsed?.engines?.node;
 	if (typeof node !== "string") return [];
+	if (node.length > MAX_LINE_CHARS)
+		return [limitHit(file, `engines.node is longer than ${MAX_LINE_CHARS} characters and was not read`)];
 	const base = { file, raw: node };
 	const floor = rangeFloor(node);
 	return [
@@ -260,7 +286,7 @@ interface Entry {
 const depth = (text: string) => (text.match(/[[{]/g)?.length ?? 0) - (text.match(/[\]}]/g)?.length ?? 0);
 
 /** `[...]` and `{...}` values written over several lines, joined onto their key's line; line numbers stay. */
-function joinFlows(content: string): string[] {
+function joinFlows(content: string, cut?: (line: number) => void): string[] {
 	const lines = content.split("\n").map((l) => l.replace(/\r$/, ""));
 	let key: number | undefined;
 	for (let i = 0; i < lines.length; i++) {
@@ -275,9 +301,13 @@ function joinFlows(content: string): string[] {
 		key = /^\s*(?:-\s+)?[\w.-]+:\s*(?:#.*)?$/.test(lines[at]) ? at : undefined;
 		if (!/^\s*(?:-\s+)?(?:[\w.-]+:\s+)?[[{]/.test(lines[at])) continue;
 		let open = depth(uncomment(lines[at]));
-		lines[at] = open > 0 ? lines[at].replace(/\s+#[^"'\]}]*$/, "") : lines[at];
+		lines[at] = open > 0 ? lines[at].replace(/(?<!\s)\s+#[^"'\]}]*$/, "") : lines[at];
 		for (let j = i + 1; open > 0 && j < lines.length && j <= i + 100; j++) {
 			const part = uncomment(lines[j].trim());
+			if (lines[at].length + part.length > MAX_JOINED_CHARS) {
+				cut?.(at + 1);
+				break;
+			}
 			lines[at] += ` ${part}`;
 			lines[j] = "";
 			open += depth(part);
@@ -287,9 +317,8 @@ function joinFlows(content: string): string[] {
 }
 
 /** `key: value`, `key: [a, b]` and block lists, with whether each sits under `matrix:`. Block scalars are skipped. */
-function yamlEntries(content: string): Entry[] {
+function yamlEntries(lines: string[]): Entry[] {
 	const entries: Entry[] = [];
-	const lines = joinFlows(content);
 	const parents: { key: string; indent: number }[] = [];
 	let scalar: number | undefined;
 	let list: { entry: Entry; indent: number } | undefined;
@@ -331,8 +360,11 @@ function yamlEntries(content: string): Entry[] {
 }
 
 function workflow(file: string, content: string): Declared[] {
-	const entries = yamlEntries(content);
 	const out: Declared[] = [];
+	const lines = joinFlows(content, (line) =>
+		out.push(limitHit(file, `a list longer than ${MAX_JOINED_CHARS} characters was only partly read`, line)),
+	);
+	const entries = yamlEntries(lines);
 	const seen = new Set<string>();
 	const add = (d: Declared) => {
 		const id = `${d.product}|${d.raw}`;
@@ -348,7 +380,7 @@ function workflow(file: string, content: string): Declared[] {
 	};
 	// Inline maps, such as `include: - {python: '3.12'}`: read the version and image pairs inside them.
 	const inMaps = new Set<string>();
-	joinFlows(content).forEach((text, i) => {
+	lines.forEach((text, i) => {
 		const map = /^\s*(?:-\s+)?(?:[\w.-]+:\s+)?(?:\[\s*)?(\{.*)$/.exec(text)?.[1];
 		if (!map) return;
 		const pairs = /[{,]\s*["']?((node|python|go)(?:[-_]?versions?)?|image|container)["']?\s*:\s*("[^"]*"|'[^']*'|\$\{\{[^}]*\}\}|[^,}]*)/gi;
@@ -363,6 +395,13 @@ function workflow(file: string, content: string): Declared[] {
 		}
 	});
 	const expanded = new Set<string>();
+	const matrix = new Map<string, Entry["values"]>();
+	for (const e of entries) {
+		if (!e.inMatrix) continue;
+		const values = matrix.get(e.key) ?? [];
+		for (const v of e.values) values.push(v);
+		matrix.set(e.key, values);
+	}
 	for (const { key, values, inMatrix } of entries) {
 		const named = /^(node|python|go)(?:[-_]?versions?)?$/i.exec(key);
 		if (named) {
@@ -378,7 +417,7 @@ function workflow(file: string, content: string): Declared[] {
 				// Each matrix is expanded once, however many steps refer to it.
 				if (expanded.has(`${product}|${reference}`)) continue;
 				expanded.add(`${product}|${reference}`);
-				const found = entries.filter((e) => e.inMatrix && e.key === reference).flatMap((e) => e.values);
+				const found = matrix.get(reference) ?? [];
 				if (!found.length && !inMaps.has(reference)) add({ file, line, raw: value, product, why: "comes from a matrix this check cannot read" });
 				for (const v of found) language(product, v.value, v.line);
 			}
@@ -395,11 +434,29 @@ function workflow(file: string, content: string): Declared[] {
 /** The declarations in one file, or undefined when the file name is not one this check reads. */
 export function parseFile(name: string, content: string): Declared[] | undefined {
 	const base = name.split("/").pop()?.toLowerCase() ?? "";
-	if (/^(dockerfile|containerfile)(\..+)?$|\.dockerfile$/.test(base)) return dockerfile(name, content);
+	// JSON is often one long line and is parsed natively.
 	if (base === "package.json") return packageJson(name, content);
-	if (base === ".nvmrc" || base === ".node-version") return versionFile(name, content, "nodejs");
-	if (base === ".python-version") return versionFile(name, content, "python");
-	if (base === "go.mod") return goMod(name, content);
-	if (/\.ya?ml$/.test(base)) return workflow(name, content);
-	return undefined;
+	const read = /^(dockerfile|containerfile)(\..+)?$|\.dockerfile$/.test(base)
+		? dockerfile
+		: base === ".nvmrc" || base === ".node-version"
+			? (file: string, text: string) => versionFile(file, text, "nodejs")
+			: base === ".python-version"
+				? (file: string, text: string) => versionFile(file, text, "python")
+				: base === "go.mod"
+					? goMod
+					: /\.ya?ml$/.test(base)
+						? workflow
+						: undefined;
+	if (!read) return undefined;
+	let long: number | undefined;
+	const all = content.split("\n");
+	const lines = all.slice(0, MAX_LINES).map((line, i) => {
+		if (line.length <= MAX_LINE_CHARS) return line;
+		long ??= i + 1;
+		return "";
+	});
+	const found = read(name, lines.join("\n"));
+	if (all.slice(MAX_LINES).some((line) => line.trim())) found.push(limitHit(name, `only the first ${MAX_LINES} lines were read`, MAX_LINES));
+	if (long) found.push(limitHit(name, `lines longer than ${MAX_LINE_CHARS} characters were not read`, long));
+	return found;
 }

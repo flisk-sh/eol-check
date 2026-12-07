@@ -3,7 +3,7 @@ import { describe, expect, it, test } from "bun:test";
 import type { Fetcher } from "../src/core/fetch";
 import { route } from "../src/core/http";
 import { createApp } from "../src/product/app";
-import { MAX_PRODUCTS } from "../src/product/check";
+import { MAX_DECLARATIONS, MAX_PRODUCTS } from "../src/product/check";
 import { parseFile, rangeFloor } from "../src/product/parse";
 import { PATHS, parseRepo } from "../src/product/repo";
 
@@ -201,4 +201,27 @@ test("Dockerfile continuations and heredocs, BOM, >N and free-threaded Python", 
 	expect(versions("Dockerfile", "FROM \\\n  node:16\nRUN <<EOF\nFROM node:12\nEOF\n")).toEqual(["nodejs:16"]);
 	expect(versions("package.json", '\uFEFF{"engines":{"node":">18"}}')).toEqual(["nodejs:19"]);
 	expect(versions(".python-version", "3.13t\n")).toEqual(["python:3.13"]);
+});
+
+test("hostile input stops at a limit and says so", async () => {
+	const { call, api } = setup({ Dockerfile: "FROM node:26\n".repeat(3800), ".nvmrc": "26\n".repeat(16_000), "go.mod": "x".repeat(40_000) });
+	const long = await call("check_eol", {
+		files: [
+			{ name: "a.yml", content: `image: node:26\nk: [ ${" ".repeat(40_000)}x` },
+			{ name: "Dockerfile", content: `ARG A=${"x".repeat(900)}\nFROM ${"$A".repeat(400)}` },
+		],
+	});
+	expect(long.text).toContain("lines longer than 1000 characters were not read");
+	expect(long.text).toContain("an image name longer than 1000 characters");
+	expect(long.text).not.toContain("Score: 100");
+	const many = await call("check_eol", { files: [{ name: ".nvmrc", content: "26\n".repeat(500) }] });
+	expect(many.text).toContain(`only ${MAX_DECLARATIONS} of 500 declarations were checked`);
+	expect(many.text).not.toContain("first 3000 lines");
+	const tall = await call("check_eol", { files: [{ name: ".nvmrc", content: "26\n".repeat(4000) }] });
+	expect(tall.text).toContain("only the first 3000 lines were read");
+	// One line over the limit, with no final newline, must not be dropped in silence.
+	const over = await call("check_eol", { files: [{ name: ".nvmrc", content: `${"\n".repeat(3000)}12` }] });
+	expect(over.text).toContain("only the first 3000 lines were read");
+	const big = await api("/api/check?repo=a/b");
+	expect(big.body.notes.join()).toContain("add up to more than 100000 characters");
 });

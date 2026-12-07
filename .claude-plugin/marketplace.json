@@ -1,0 +1,15 @@
+{
+  "name": "flisk-eol-check",
+  "description": "Flisk's Still Supported plugin. Are your project's runtimes and base images past or near end of life? Dates from endoflife.date, a score and a fix for each miss. Free, no account.",
+  "owner": {
+    "name": "Flisk",
+    "url": "https://flisk.sh"
+  },
+  "plugins": [
+    {
+      "name": "eol-check",
+      "source": "./plugins/eol-check",
+      "description": "Are your project's runtimes and base images past or near end of life? Dates from endoflife.date, a score and a fix for each miss. Free, no account."
+    }
+  ]
+}
