@@ -7,6 +7,8 @@ Which of a project's runtimes and base images are past or near end of life? Two 
 
 Dates come from [endoflife.date](https://endoflife.date/) (`/api/v1`). No account, key, database or AI model.
 
+What is sent, cached and logged is on the [privacy page](public/privacy.html).
+
 The intended host is `eol-check.flisk.si`. It is not deployed yet.
 
 ## What to ask
