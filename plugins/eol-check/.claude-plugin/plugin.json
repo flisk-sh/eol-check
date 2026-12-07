@@ -1,0 +1,21 @@
+{
+  "name": "eol-check",
+  "displayName": "Still Supported plugin",
+  "version": "1.0.0",
+  "description": "Are your project's runtimes and base images past or near end of life? Dates from endoflife.date, a score and a fix for each miss. Free, no account.",
+  "author": {
+    "name": "Flisk",
+    "url": "https://flisk.sh"
+  },
+  "license": "MIT",
+  "keywords": [
+    "end of life",
+    "eol",
+    "outdated runtime",
+    "docker base image",
+    "node version",
+    "python version",
+    "mcp"
+  ],
+  "icon": "./.claude-plugin/icon.png"
+}

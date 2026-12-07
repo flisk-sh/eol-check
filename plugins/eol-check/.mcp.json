@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "eol-check": {
+      "type": "http",
+      "url": "https://eol-check.flisk.si/mcp"
+    }
+  }
+}
