@@ -17,7 +17,7 @@ The intended host is `eol-check.flisk.si`. It is not deployed yet.
 
 ## Connect
 
-Remote MCP server, Streamable HTTP, no authentication: `https://eol-check.flisk.si/mcp`
+Once deployed (it is not yet): remote MCP server, Streamable HTTP, no authentication, at `https://eol-check.flisk.si/mcp`
 
 - Claude Code: `claude mcp add --transport http eol-check https://eol-check.flisk.si/mcp`
 - claude.ai: Settings, Connectors, Add custom connector, paste the address.

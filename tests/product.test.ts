@@ -219,6 +219,9 @@ test("hostile input stops at a limit and says so", async () => {
 	expect(many.text).not.toContain("first 3000 lines");
 	const tall = await call("check_eol", { files: [{ name: ".nvmrc", content: "26\n".repeat(4000) }] });
 	expect(tall.text).toContain("only the first 3000 lines were read");
+	// One line over the limit, with no final newline, must not be dropped in silence.
+	const over = await call("check_eol", { files: [{ name: ".nvmrc", content: `${"\n".repeat(3000)}12` }] });
+	expect(over.text).toContain("only the first 3000 lines were read");
 	const big = await api("/api/check?repo=a/b");
 	expect(big.body.notes.join()).toContain("add up to more than 100000 characters");
 });

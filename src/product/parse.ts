@@ -456,7 +456,7 @@ export function parseFile(name: string, content: string): Declared[] | undefined
 		return "";
 	});
 	const found = read(name, lines.join("\n"));
-	if (all.length > MAX_LINES + 1) found.push(limitHit(name, `only the first ${MAX_LINES} lines were read`, MAX_LINES));
+	if (all.slice(MAX_LINES).some((line) => line.trim())) found.push(limitHit(name, `only the first ${MAX_LINES} lines were read`, MAX_LINES));
 	if (long) found.push(limitHit(name, `lines longer than ${MAX_LINE_CHARS} characters were not read`, long));
 	return found;
 }
