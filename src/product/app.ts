@@ -114,6 +114,7 @@ export function createApp(options: { fetcher: Fetcher; cache?: SharedCache; now?
 		now: options.now,
 	};
 	const repoChecker = createChecker((key) => checkRepo(JSON.parse(key) as Repo, deps), {
+		name: SITE.id,
 		cache: options.cache,
 		ttlSeconds: 3600,
 		perHour: 30,
