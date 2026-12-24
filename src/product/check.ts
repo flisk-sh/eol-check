@@ -175,7 +175,7 @@ export async function checkFiles(
 	const sum = findings.reduce((n, f) => n + POINTS[f.status], 0);
 	if (findings.length > MAX_FINDINGS)
 		notes.push(`Only the ${MAX_FINDINGS} most urgent of ${findings.length} findings are listed; counts and score cover all.`);
-	const dates = [...products.values()].flatMap((p) => ("generatedAt" in p ? [p.generatedAt] : [])).sort();
+	const dates = [...products.values()].flatMap((p) => ("generatedAt" in p ? [p.generatedAt] : [])).sort((a, b) => (String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0));
 	return {
 		repo: extra.repo,
 		score: judged ? Math.floor(sum / findings.length) : null,
