@@ -9,7 +9,7 @@ Dates come from [endoflife.date](https://endoflife.date/) (`/api/v1`). No accoun
 
 What is sent, cached and logged is on the [privacy page](public/privacy.html).
 
-The intended host is `eol-check.flisk.si`. It is not deployed yet.
+Live at https://eol-check.flisk.si.
 
 ## What to ask
 
@@ -19,7 +19,9 @@ The intended host is `eol-check.flisk.si`. It is not deployed yet.
 
 ## Connect
 
-Once deployed (it is not yet): remote MCP server, Streamable HTTP, no authentication, at `https://eol-check.flisk.si/mcp`
+<a href="https://mcps.flisk.si/#eol-check"><img width="380" height="200" src="https://mcps.flisk.si/card/eol-check.svg" alt="Still Supported MCP server"></a>
+
+Remote MCP server, Streamable HTTP, no authentication, at `https://eol-check.flisk.si/mcp`
 
 - Claude Code: `claude mcp add --transport http eol-check https://eol-check.flisk.si/mcp`
 - claude.ai: Settings, Connectors, Add custom connector, paste the address.
