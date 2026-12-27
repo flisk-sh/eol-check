@@ -28,6 +28,7 @@ Remote MCP server, Streamable HTTP, no authentication, at `https://eol-check.fli
 
 JSON API: `GET /api/check?repo=owner/name` and `GET /api/eol?product=nodejs`. Pasted files are accepted by the MCP
 tool only.
+Every call and answer: `/openapi.json` (`public/openapi.json`). Everybody together may start 5,000 new checks a day.
 
 ## What is read
 
