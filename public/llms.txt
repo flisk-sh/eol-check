@@ -1,0 +1,18 @@
+# Still Supported
+
+> Says which runtimes and base images of a public repository no longer get support, with dates from endoflife.date. Free, without an account or a key.
+
+## API
+
+- [Description of the API](https://eol-check.flisk.si/openapi.json): OpenAPI 3.1, every call with its answers
+- [Example](https://eol-check.flisk.si/api/check?repo=flisk-sh/platform)
+- [Support dates of one product](https://eol-check.flisk.si/api/eol?product=nodejs): `GET /api/eol?product=<name>`
+
+## For agents
+
+- MCP server without sign-in: `https://eol-check.flisk.si/mcp` (Streamable HTTP)
+
+## More
+
+- [Source code](https://github.com/flisk-sh/eol-check)
+- [All Flisk APIs](https://platform.flisk.si/apis)

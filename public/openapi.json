@@ -1,0 +1,426 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "Still Supported",
+		"version": "1.0.0",
+		"summary": "See if the versions a project uses still get support.",
+		"description": "The dates come from endoflife.date. It is free and needs no key. One address may start 30 new checks an hour, and everybody together 5000 a day. A report of the last hour is given again and does not count. One address may ask for 120 products an hour.",
+		"license": {
+			"name": "MIT",
+			"identifier": "MIT"
+		}
+	},
+	"servers": [
+		{
+			"url": "https://eol-check.flisk.si"
+		}
+	],
+	"security": [],
+	"paths": {
+		"/api/check": {
+			"get": {
+				"operationId": "checkVersions",
+				"summary": "Check the versions one repository declares",
+				"description": "It reads what files declare, not what runs. Your own files can be checked with the MCP tool at POST /mcp.",
+				"parameters": [
+					{
+						"name": "repo",
+						"in": "query",
+						"required": true,
+						"description": "A public GitHub repository: owner/name or its address.",
+						"schema": {
+							"type": "string"
+						},
+						"example": "flisk-sh/platform"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The report. A repository that does not exist or is private gives `score: null`, no findings and a note.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Report"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "It is not a GitHub repository.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many new checks: from your address in this hour, or from everybody together today.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						},
+						"headers": {
+							"Retry-After": {
+								"description": "Seconds to wait.",
+								"schema": {
+									"type": "integer"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Something broke on our side.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "GitHub could not be read now.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "Too many checks at this moment.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						},
+						"headers": {
+							"Retry-After": {
+								"description": "Seconds to wait.",
+								"schema": {
+									"type": "integer"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/eol": {
+			"get": {
+				"operationId": "getSupportDates",
+				"summary": "The support dates of one product",
+				"parameters": [
+					{
+						"name": "product",
+						"in": "query",
+						"required": true,
+						"description": "The name that endoflife.date uses.",
+						"schema": {
+							"type": "string"
+						},
+						"example": "nodejs"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Up to 30 releases, newest first.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Dates"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "It is not a product name.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "endoflife.date has no product with that name.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many questions from your address in this hour.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						},
+						"headers": {
+							"Retry-After": {
+								"description": "Seconds to wait.",
+								"schema": {
+									"type": "integer"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "Something broke on our side.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "endoflife.date did not answer.",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"components": {
+		"schemas": {
+			"Report": {
+				"type": "object",
+				"properties": {
+					"repo": {
+						"type": "string"
+					},
+					"score": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 0,
+						"maximum": 100,
+						"description": "null when nothing could be judged."
+					},
+					"counts": {
+						"type": "object",
+						"properties": {
+							"eol": {
+								"type": "integer"
+							},
+							"ending": {
+								"type": "integer"
+							},
+							"supported": {
+								"type": "integer"
+							},
+							"unknown": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"eol",
+							"ending",
+							"supported",
+							"unknown"
+						],
+						"additionalProperties": false
+					},
+					"findings": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Finding"
+						}
+					},
+					"filesRead": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"notes": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"dataDate": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "How old the oldest dates used are."
+					},
+					"checkedOn": {
+						"type": "string",
+						"format": "date"
+					},
+					"incomplete": {
+						"type": "boolean",
+						"description": "true when something could not be read. Try again later."
+					}
+				},
+				"required": [
+					"score",
+					"counts",
+					"findings",
+					"filesRead",
+					"notes",
+					"dataDate",
+					"checkedOn",
+					"incomplete"
+				],
+				"additionalProperties": false
+			},
+			"Finding": {
+				"type": "object",
+				"properties": {
+					"file": {
+						"type": "string"
+					},
+					"line": {
+						"type": "integer"
+					},
+					"declared": {
+						"type": "string",
+						"description": "The version as it is written."
+					},
+					"product": {
+						"type": "string"
+					},
+					"version": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"eol",
+							"ending",
+							"supported",
+							"unknown"
+						]
+					},
+					"detail": {
+						"type": "string"
+					},
+					"fix": {
+						"type": "string",
+						"description": "What to do."
+					}
+				},
+				"required": [
+					"file",
+					"declared",
+					"status",
+					"detail"
+				],
+				"additionalProperties": false
+			},
+			"Dates": {
+				"type": "object",
+				"properties": {
+					"product": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string",
+						"description": "The name for people."
+					},
+					"dataDate": {
+						"type": "string"
+					},
+					"releases": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Release"
+						}
+					},
+					"omitted": {
+						"type": "integer",
+						"description": "How many older releases are not listed."
+					}
+				},
+				"required": [
+					"product",
+					"label",
+					"dataDate",
+					"releases",
+					"omitted"
+				],
+				"additionalProperties": false
+			},
+			"Release": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"eol",
+							"ending",
+							"supported",
+							"unknown"
+						]
+					},
+					"releaseDate": {
+						"type": "string"
+					},
+					"eolFrom": {
+						"type": "string",
+						"description": "The day support ends."
+					},
+					"eoesFrom": {
+						"type": "string",
+						"description": "The day paid support ends."
+					},
+					"lts": {
+						"type": "boolean"
+					},
+					"latest": {
+						"type": "string",
+						"description": "The newest version of this release."
+					}
+				},
+				"required": [
+					"name",
+					"status",
+					"lts"
+				],
+				"additionalProperties": false
+			},
+			"Error": {
+				"type": "object",
+				"properties": {
+					"error": {
+						"type": "string",
+						"description": "What went wrong, one sentence for a person."
+					}
+				},
+				"required": [
+					"error"
+				],
+				"additionalProperties": false
+			}
+		}
+	}
+}
