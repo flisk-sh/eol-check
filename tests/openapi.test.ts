@@ -39,7 +39,7 @@ test("every answer is described", async () => {
 	const app = createApp({ fetcher, dayWait: async () => wait, now: () => new Date("2026-12-07T12:00:00Z") });
 	const get = (path: string) => route(new Request(`https://x.example${path}`), app);
 	const report = await expectDescribed(await get("/api/check?repo=a/b"), "/api/check", 200);
-	expect(report.findings[0].status).toBe("eol");
+	expect(report.findings[0]).toMatchObject({ status: "eol", release: "Node.js 18", releasedOn: "2022-04-19", endsOn: "2025-04-30" });
 	await expectDescribed(await get("/api/check?repo=nope"), "/api/check", 400);
 	expect((await expectDescribed(await get("/api/eol?product=nodejs"), "/api/eol", 200)).releases).toHaveLength(2);
 	await expectDescribed(await get("/api/eol"), "/api/eol", 400);

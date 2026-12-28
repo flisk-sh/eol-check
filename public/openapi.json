@@ -318,6 +318,9 @@
 							"unknown"
 						]
 					},
+					"release": { "type": "string", "description": "The release it belongs to, such as Node.js 18." },
+					"releasedOn": { "type": "string", "description": "The first day of that release." },
+					"endsOn": { "type": "string", "description": "The last day of support, when one is announced." },
 					"detail": {
 						"type": "string"
 					},
