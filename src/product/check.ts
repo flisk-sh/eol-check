@@ -24,6 +24,10 @@ export interface Finding {
 	product?: string;
 	version?: string;
 	status: Status;
+	/** The release it belongs to, such as "Node.js 18", with its first day and the last day of support. */
+	release?: string;
+	releasedOn?: string;
+	endsOn?: string;
 	detail: string;
 	fix?: string;
 }
@@ -96,6 +100,12 @@ function judge(d: Declared, product: Loaded | undefined, now: Date): Finding {
 			`Check that ${d.version} in ${where} is a real released version.`,
 		);
 	const status = releaseStatus(release, now);
+	const dated = {
+		...base,
+		release: `${product.label} ${release.name}`,
+		releasedOn: release.releaseDate?.slice(0, 10),
+		endsOn: release.eolFrom?.slice(0, 10),
+	};
 	const meaning = d.meaning ? ` (${d.meaning})` : "";
 	const name = `${product.label} ${release.name}${meaning}`;
 	const extended = release.eoesFrom ? ` Extended (often paid) support is listed until ${release.eoesFrom}.` : "";
@@ -105,17 +115,17 @@ function judge(d: Declared, product: Loaded | undefined, now: Date): Finding {
 		: `endoflife.date lists no ${product.label} release with more than ${NEAR_DAYS} days left; check with its maker.`;
 	if (status === "eol")
 		return {
-			...base,
+			...dated,
 			status,
 			detail: `${name} is past end of life${release.eolFrom ? ` since ${release.eolFrom}` : ""}.${extended}`,
 			fix: move,
 		};
 	if (status === "ending")
-		return { ...base, status, detail: `${name} reaches end of life on ${release.eolFrom}.${extended}`, fix: move };
+		return { ...dated, status, detail: `${name} reaches end of life on ${release.eolFrom}.${extended}`, fix: move };
 	if (status === "unknown")
 		return unknown(`endoflife.date gives no end-of-life information for ${name}`, `Check ${name} with its maker.`);
 	return {
-		...base,
+		...dated,
 		status,
 		detail: `${name} is supported${release.eolFrom ? ` until ${release.eolFrom}` : "; no end date is announced"}.`,
 	};
