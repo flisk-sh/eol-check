@@ -12,8 +12,8 @@ concurrency:
 jobs:
   fix:
     permissions: { contents: read }
-    uses: flisk-sh/gel/.github/workflows/gel-fix.yml@bd7e334b9db22cf6abec0b9cfae1033750f9719e # v1.60.0 (+bd7e334)
-    with: { gel_ref: bd7e334b9db22cf6abec0b9cfae1033750f9719e }
+    uses: flisk-sh/gel/.github/workflows/gel-fix.yml@381dc284276318fa2f947c0964aaf7612f341247 # v1.61.4 (+381dc28)
+    with: { gel_ref: 381dc284276318fa2f947c0964aaf7612f341247 }
     secrets:
       app_id: ${{ secrets.GEL_APP_ID }}
       app_private_key: ${{ secrets.GEL_APP_PRIVATE_KEY }}
